@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import PropertyMock, patch
 
 from django.test import TestCase
+from freezegun import freeze_time
 from model_bakery import baker
 
 from orienteering_accounts.account import signals
@@ -343,3 +344,33 @@ class EntryUpsertServicesOnlyFromOrisTestCase(EntryUpsertFromOrisTestCase):
         self.assertEqual(downgraded.category_name, '')
         self.assertEqual(downgraded.fee, 0)
         self.assertEqual(self._service_txns(downgraded).count(), 1)
+
+
+class EntryFeeByRaceDateTestCase(TestCase):
+
+    def _fee(self, born_year, race_date):
+        event = Event(date=race_date, level={'oris_id': 4}, discipline={'oris_id': 2}, organizer_1={'abbr': 'XXX'})
+        entry = Entry(event=event, account=Account(born_year=born_year), fee=100, category_name='H20')
+        with patch.object(Event, 'get_category_fee', return_value=Decimal(100)), \
+                patch.object(Event, 'did_not_start', return_value=False):
+            self.assertEqual(entry.fee_after_club_discount, entry.fee_after_club_discount_future)
+            return entry.fee_after_club_discount
+
+    def test_year_of_the_race_decides_not_the_day_of_billing(self):
+        cases = [
+            # born, race, fee
+            (6, date(2026, 12, 31), 0),
+            (6, date(2027, 1, 1), 50),
+            (10, date(2027, 1, 1), 0),
+            (5, date(2026, 12, 31), 50),
+            (75, date(2026, 12, 31), 50),
+        ]
+        for today in ('2026-12-27', '2027-01-10'):
+            for born_year, race_date, fee in cases:
+                with self.subTest(today=today, born_year=born_year, race_date=race_date), freeze_time(today):
+                    self.assertEqual(self._fee(born_year, race_date), fee)
+
+    def test_membership_still_follows_the_current_year(self):
+        for today, is_adult in (('2026-12-31', False), ('2027-01-01', True)):
+            with self.subTest(today=today), freeze_time(today):
+                self.assertEqual(Account(born_year=6).is_adult, is_adult)

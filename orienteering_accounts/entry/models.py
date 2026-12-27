@@ -158,7 +158,8 @@ class Entry(models.Model):
             # In case of stage event or runner
             fee = category_entry_fee
         else:
-            if self.account.is_adult:
+            # The year of the race decides, races are often billed after New Year
+            if self.account.is_adult_in(self.event.date.year):
                 fee = category_entry_fee / Decimal(2)
             else:
                 fee = Decimal(0)

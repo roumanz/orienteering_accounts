@@ -380,13 +380,16 @@ class Account(PermissionsMixin, AbstractBaseUser, BaseModel):
 
     @property
     def is_adult(self):
+        return self.is_adult_in(datetime.now().year)
+
+    def is_adult_in(self, year: int) -> bool:
         current_year = datetime.now().year
         born_year = (
             self.born_year + 2000
             if self.born_year < current_year - 2000
             else self.born_year + 1900
         )
-        return current_year - born_year > 20
+        return year - born_year > 20
 
     @property
     def email_recipients(self) -> typing.List[str]:
